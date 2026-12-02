@@ -185,7 +185,7 @@ if (isset($_POST['reload_cart'])) {
         $charge = $gatewayCharges['charge'] ?? 0;
         $transferAmount = $gatewayCharges['total_amount'] ?? ($transferAmount + $charge);
     }
-    $walletFee = nivasityGetWalletHandlingFeeBreakdown($conn, $total_cart_price, $charge);
+    $walletFee = nivasityGetWalletHandlingFeeBreakdown($conn, $total_cart_price, $charge, (int)$school_id);
     $walletCharge = (int)($walletFee['charge'] ?? 0);
     $walletTotalAmount = (int)($walletFee['total_amount'] ?? $total_cart_price);
     $canPayWithWallet = $wallet !== null && $walletBalance >= $walletTotalAmount;

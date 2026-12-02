@@ -1412,6 +1412,52 @@ if (!function_exists('nivasityEnsureSchoolInternalWallet')) {
     }
 }
 
+if (!function_exists('nivasityManualsHaveSettlementAccount')) {
+    /** True once the per-material settlement migration has added manuals.settlement_account_id. */
+    function nivasityManualsHaveSettlementAccount($conn) {
+        static $ready = null;
+        if ($ready === null) {
+            $rs = mysqli_query($conn, "SHOW COLUMNS FROM manuals LIKE 'settlement_account_id'");
+            $ready = $rs && mysqli_num_rows($rs) > 0;
+        }
+        return $ready;
+    }
+}
+
+if (!function_exists('nivasityResolveSettlementAccountForRef')) {
+    /**
+     * The payout account the materials bought under a payment reference settle to.
+     * Returns ['account_id' => int|null, 'mixed' => bool]. null = the school's main account.
+     * Checkout only allows one destination per payment, so 'mixed' should never be true;
+     * if it is (old carts, manual repairs) the money stays on the main account and the
+     * ledger metadata says so, rather than being split silently.
+     */
+    function nivasityResolveSettlementAccountForRef($conn, $sourceRefId) {
+        $result = ['account_id' => null, 'mixed' => false];
+        if (!nivasityManualsHaveSettlementAccount($conn)) {
+            return $result;
+        }
+        $refSafe = mysqli_real_escape_string($conn, (string)$sourceRefId);
+        $rs = mysqli_query(
+            $conn,
+            "SELECT DISTINCT COALESCE(m.settlement_account_id, 0) AS account_id
+             FROM manuals_bought mb
+             INNER JOIN manuals m ON m.id = mb.manual_id
+             WHERE mb.ref_id = '$refSafe'"
+        );
+        $ids = [];
+        while ($rs && ($row = mysqli_fetch_assoc($rs))) {
+            $ids[] = (int)$row['account_id'];
+        }
+        if (count($ids) === 1 && $ids[0] > 0) {
+            $result['account_id'] = $ids[0];
+        } elseif (count($ids) > 1) {
+            $result['mixed'] = true;
+        }
+        return $result;
+    }
+}
+
 if (!function_exists('nivasityRecordSchoolPayable')) {
     function nivasityRecordSchoolPayable($conn, $payload) {
         $schoolId = (int)($payload['school_id'] ?? 0);
@@ -1469,6 +1515,22 @@ if (!function_exists('nivasityRecordSchoolPayable')) {
         if (nivasitySchoolPayableLedgerHasColumn($conn, 'refund_consumed_amount')) {
             $extraColumns[] = 'refund_consumed_amount';
             $extraValues[] = (string)$refundConsumedAmount;
+        }
+
+        // Which payout account this payment settles to (NULL = the school's main account).
+        if (nivasitySchoolPayableLedgerHasColumn($conn, 'settlement_account_id')) {
+            if (array_key_exists('settlement_account_id', $payload)) {
+                $settlementAccountId = (int)$payload['settlement_account_id'];
+            } else {
+                $resolvedAccount = nivasityResolveSettlementAccountForRef($conn, $sourceRefId);
+                $settlementAccountId = (int)($resolvedAccount['account_id'] ?? 0);
+                if (!empty($resolvedAccount['mixed'])) {
+                    $metadata['mixed_settlement_accounts'] = true;
+                    $metadataJson = mysqli_real_escape_string($conn, json_encode($metadata));
+                }
+            }
+            $extraColumns[] = 'settlement_account_id';
+            $extraValues[] = $settlementAccountId > 0 ? (string)$settlementAccountId : 'NULL';
         }
 
         $extraColumnsSql = $extraColumns !== [] ? ', ' . implode(', ', $extraColumns) : '';
@@ -2076,8 +2138,40 @@ if (!function_exists('nivasityWalletFeeThresholdsTableExists')) {
     }
 }
 
+if (!function_exists('nivasityWalletFeeThresholdsHaveSchoolColumn')) {
+    /** True once wallet_fee_thresholds.school_id exists (per-school fee bands). */
+    function nivasityWalletFeeThresholdsHaveSchoolColumn($conn) {
+        static $ready = null;
+        if ($ready === null) {
+            $rs = mysqli_query($conn, "SHOW COLUMNS FROM wallet_fee_thresholds LIKE 'school_id'");
+            $ready = $rs && mysqli_num_rows($rs) > 0;
+        }
+        return $ready;
+    }
+}
+
+if (!function_exists('nivasityWalletFeeScopeSql')) {
+    /**
+     * Which fee-band set applies to a school: the school's own active bands when it has any
+     * (they replace the general set entirely), otherwise the general bands (school_id IS NULL).
+     */
+    function nivasityWalletFeeScopeSql($conn, $schoolId) {
+        $schoolId = (int)$schoolId;
+        if (!nivasityWalletFeeThresholdsHaveSchoolColumn($conn)) {
+            return '';
+        }
+        if ($schoolId > 0) {
+            $rs = mysqli_query($conn, "SELECT 1 FROM wallet_fee_thresholds WHERE status = 'active' AND school_id = $schoolId LIMIT 1");
+            if ($rs && mysqli_num_rows($rs) > 0) {
+                return " AND school_id = $schoolId";
+            }
+        }
+        return ' AND school_id IS NULL';
+    }
+}
+
 if (!function_exists('nivasityGetWalletHandlingFeeBreakdown')) {
-    function nivasityGetWalletHandlingFeeBreakdown($conn, $subtotal, $gatewayCharge = null) {
+    function nivasityGetWalletHandlingFeeBreakdown($conn, $subtotal, $gatewayCharge = null, $schoolId = 0) {
         $subtotal = (int)round((float)$subtotal);
         $gatewayCharge = $gatewayCharge === null ? null : (int)round((float)$gatewayCharge);
 
@@ -2094,9 +2188,10 @@ if (!function_exists('nivasityGetWalletHandlingFeeBreakdown')) {
         $configuredCharge = 0;
         if (nivasityWalletFeeThresholdsTableExists($conn)) {
             $subtotalValue = (float)$subtotal;
+            $scopeSql = nivasityWalletFeeScopeSql($conn, $schoolId);
             $thresholdSql = "SELECT fee_amount
                              FROM wallet_fee_thresholds
-                             WHERE status = 'active'
+                             WHERE status = 'active'$scopeSql
                                AND min_subtotal <= $subtotalValue
                                AND (max_subtotal IS NULL OR max_subtotal = 0 OR max_subtotal >= $subtotalValue)
                              ORDER BY min_subtotal DESC, id DESC
@@ -4059,7 +4154,7 @@ if (!function_exists('nivasityProcessWalletCheckout')) {
                 }
 
                 $gatewayCharges = function_exists('calculateGatewayCharges') ? calculateGatewayCharges($sumAmount) : ['charge' => 0];
-                $walletFee = nivasityGetWalletHandlingFeeBreakdown($conn, $sumAmount, (int)($gatewayCharges['charge'] ?? 0));
+                $walletFee = nivasityGetWalletHandlingFeeBreakdown($conn, $sumAmount, (int)($gatewayCharges['charge'] ?? 0), (int)$schoolId);
                 $charge = (int)($walletFee['charge'] ?? 0);
                 $chargeRecoveryState = nivasityGetWalletFundingChargeRecoveryState($conn, $walletId, true);
                 $fundingChargeOutstandingBefore = (int)($chargeRecoveryState['outstanding_provider_charge'] ?? 0);
@@ -4495,10 +4590,15 @@ if (!function_exists('nivasityStageSchoolSettlementBatch')) {
 
             $capAmount = nivasitySettlementCapPerSchool();
             $targetAmount = min($pendingBalance, $capAmount);
+            // Payments that settle to a secondary payout account are paid out by the command
+            // center per account; this legacy sweep only ever pays the school's main account.
+            $mainBucketOnly = nivasitySchoolPayableLedgerHasColumn($conn, 'settlement_account_id')
+                ? ' AND settlement_account_id IS NULL'
+                : '';
             $ledgerSql = "SELECT id, source_ref_id, payable_amount, settled_amount, created_at
                           FROM school_payable_ledger
                           WHERE school_id = $schoolId
-                            AND payable_amount > settled_amount
+                            AND payable_amount > settled_amount$mainBucketOnly
                           ORDER BY created_at ASC, id ASC
                           FOR UPDATE";
             $ledgerRs = mysqli_query($conn, $ledgerSql);

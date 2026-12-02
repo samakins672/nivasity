@@ -8,6 +8,7 @@ require_once __DIR__ . '/../../model/refund_engine.php';
 require_once __DIR__ . '/../../model/payment_freeze.php';
 require_once __DIR__ . '/../../model/internal_wallet_service.php';
 require_once __DIR__ . '/../../model/material_semester.php';
+require_once __DIR__ . '/../../model/settlement_destination.php';
 require_once __DIR__ . '/../../config/fw.php';
 
 // Only accept POST requests
@@ -83,6 +84,10 @@ if (!empty($cart)) {
         sendApiError('One or more materials in your cart are no longer on sale. Remove them from your cart and try again.', 400);
     }
     $cart = $cart_ids;
+    $settlement_conflict = nivasitySettlementConflictMessage($conn, $cart_ids);
+    if ($settlement_conflict !== null) {
+        sendApiError($settlement_conflict, 409);
+    }
 
     while ($manual = mysqli_fetch_assoc($manuals_query)) {
         $price = (float)$manual['price'];
@@ -127,7 +132,7 @@ if ($subtotal <= 0) {
 
 if ($payment_channel === 'wallet') {
     $gateway_charges_result = calculateGatewayCharges($subtotal);
-    $wallet_fee = nivasityGetWalletHandlingFeeBreakdown($conn, $subtotal, (int)($gateway_charges_result['charge'] ?? 0));
+    $wallet_fee = nivasityGetWalletHandlingFeeBreakdown($conn, $subtotal, (int)($gateway_charges_result['charge'] ?? 0), (int)$school_id);
     $charge = (int)($wallet_fee['charge'] ?? 0);
     $total_amount = (int)($wallet_fee['total_amount'] ?? $subtotal);
 } else {
