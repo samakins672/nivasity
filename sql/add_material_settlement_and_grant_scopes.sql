@@ -48,3 +48,11 @@ CREATE TABLE IF NOT EXISTS `admin_grant_scopes` (
 
 -- Admins with no rows keep the legacy behaviour (role 6: admins.school + admins.faculty),
 -- so no backfill is needed; rows only exist once someone sets a scope explicitly.
+
+-- 7. Per-school wallet fee bands. NULL school_id = the general bands every school uses.
+--    A school with at least one ACTIVE band of its own uses only its own bands (they
+--    replace the general set); a school with none falls back to the general bands.
+ALTER TABLE `wallet_fee_thresholds`
+  ADD COLUMN IF NOT EXISTS `school_id` int(11) DEFAULT NULL AFTER `id`;
+ALTER TABLE `wallet_fee_thresholds`
+  ADD INDEX IF NOT EXISTS `idx_wallet_fee_thresholds_school` (`school_id`, `status`);

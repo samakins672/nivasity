@@ -132,7 +132,7 @@ if ($subtotal <= 0) {
 
 if ($payment_channel === 'wallet') {
     $gateway_charges_result = calculateGatewayCharges($subtotal);
-    $wallet_fee = nivasityGetWalletHandlingFeeBreakdown($conn, $subtotal, (int)($gateway_charges_result['charge'] ?? 0));
+    $wallet_fee = nivasityGetWalletHandlingFeeBreakdown($conn, $subtotal, (int)($gateway_charges_result['charge'] ?? 0), (int)$school_id);
     $charge = (int)($wallet_fee['charge'] ?? 0);
     $total_amount = (int)($wallet_fee['total_amount'] ?? $subtotal);
 } else {

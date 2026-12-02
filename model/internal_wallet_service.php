@@ -2138,8 +2138,40 @@ if (!function_exists('nivasityWalletFeeThresholdsTableExists')) {
     }
 }
 
+if (!function_exists('nivasityWalletFeeThresholdsHaveSchoolColumn')) {
+    /** True once wallet_fee_thresholds.school_id exists (per-school fee bands). */
+    function nivasityWalletFeeThresholdsHaveSchoolColumn($conn) {
+        static $ready = null;
+        if ($ready === null) {
+            $rs = mysqli_query($conn, "SHOW COLUMNS FROM wallet_fee_thresholds LIKE 'school_id'");
+            $ready = $rs && mysqli_num_rows($rs) > 0;
+        }
+        return $ready;
+    }
+}
+
+if (!function_exists('nivasityWalletFeeScopeSql')) {
+    /**
+     * Which fee-band set applies to a school: the school's own active bands when it has any
+     * (they replace the general set entirely), otherwise the general bands (school_id IS NULL).
+     */
+    function nivasityWalletFeeScopeSql($conn, $schoolId) {
+        $schoolId = (int)$schoolId;
+        if (!nivasityWalletFeeThresholdsHaveSchoolColumn($conn)) {
+            return '';
+        }
+        if ($schoolId > 0) {
+            $rs = mysqli_query($conn, "SELECT 1 FROM wallet_fee_thresholds WHERE status = 'active' AND school_id = $schoolId LIMIT 1");
+            if ($rs && mysqli_num_rows($rs) > 0) {
+                return " AND school_id = $schoolId";
+            }
+        }
+        return ' AND school_id IS NULL';
+    }
+}
+
 if (!function_exists('nivasityGetWalletHandlingFeeBreakdown')) {
-    function nivasityGetWalletHandlingFeeBreakdown($conn, $subtotal, $gatewayCharge = null) {
+    function nivasityGetWalletHandlingFeeBreakdown($conn, $subtotal, $gatewayCharge = null, $schoolId = 0) {
         $subtotal = (int)round((float)$subtotal);
         $gatewayCharge = $gatewayCharge === null ? null : (int)round((float)$gatewayCharge);
 
@@ -2156,9 +2188,10 @@ if (!function_exists('nivasityGetWalletHandlingFeeBreakdown')) {
         $configuredCharge = 0;
         if (nivasityWalletFeeThresholdsTableExists($conn)) {
             $subtotalValue = (float)$subtotal;
+            $scopeSql = nivasityWalletFeeScopeSql($conn, $schoolId);
             $thresholdSql = "SELECT fee_amount
                              FROM wallet_fee_thresholds
-                             WHERE status = 'active'
+                             WHERE status = 'active'$scopeSql
                                AND min_subtotal <= $subtotalValue
                                AND (max_subtotal IS NULL OR max_subtotal = 0 OR max_subtotal >= $subtotalValue)
                              ORDER BY min_subtotal DESC, id DESC
@@ -4121,7 +4154,7 @@ if (!function_exists('nivasityProcessWalletCheckout')) {
                 }
 
                 $gatewayCharges = function_exists('calculateGatewayCharges') ? calculateGatewayCharges($sumAmount) : ['charge' => 0];
-                $walletFee = nivasityGetWalletHandlingFeeBreakdown($conn, $sumAmount, (int)($gatewayCharges['charge'] ?? 0));
+                $walletFee = nivasityGetWalletHandlingFeeBreakdown($conn, $sumAmount, (int)($gatewayCharges['charge'] ?? 0), (int)$schoolId);
                 $charge = (int)($walletFee['charge'] ?? 0);
                 $chargeRecoveryState = nivasityGetWalletFundingChargeRecoveryState($conn, $walletId, true);
                 $fundingChargeOutstandingBefore = (int)($chargeRecoveryState['outstanding_provider_charge'] ?? 0);

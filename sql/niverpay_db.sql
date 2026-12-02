@@ -1193,6 +1193,7 @@ CREATE TABLE `verification_code` (
 
 CREATE TABLE `wallet_fee_thresholds` (
   `id` int(11) NOT NULL,
+  `school_id` int(11) DEFAULT NULL,
   `label` varchar(100) DEFAULT NULL,
   `min_subtotal` decimal(12,2) NOT NULL DEFAULT 0.00,
   `max_subtotal` decimal(12,2) DEFAULT NULL,

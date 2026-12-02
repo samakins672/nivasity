@@ -40,6 +40,12 @@ Decisions (from the owner):
 - Same build and same Worker as the school domains. `app.nivasity.com` is added to the production routes. API CORS already allows it.
 - Onboarding a school needs no new hostname or deploy.
 
+### 2.5 Per-school wallet fee bands
+- `wallet_fee_thresholds.school_id` (nullable). `NULL` = the general bands. A school with at least one **active** band of its own uses **only** its own bands (they replace the general set); a school with none falls back to the general bands, so existing schools are unchanged.
+- The lookup `nivasityGetWalletHandlingFeeBreakdown(..., $schoolId)` is passed the student's school from cart view, payment init, the web cart and wallet checkout.
+- CC: Wallets > fee bands has a "Fee bands for" school selector. Overlap checks are per set. A band cannot be moved between sets.
+- A custom set should cover every amount range the school needs: amounts outside its bands get no fee. A band of 0 gives that school a free wallet handling fee (Paystack's ~1% on DVA funding is a separate cost).
+
 ## 3. What was built
 
 ### nivasity (PHP, branch `global-app-settlement`)
@@ -68,6 +74,7 @@ Decisions (from the owner):
 | 5 | Run migration, deploy, onboard the new school | **needs you** (section 7) |
 
 ## 5. Test checklist
+- Fee bands: a school with no own bands pays the general fee; add one active band for a school and it uses only its own set; a ₦0 band gives no handling fee; the general bands are unchanged for everyone else.
 - Migration runs twice without error. FUNAAB: a purchase still creates a ledger row with `settlement_account_id` NULL and settles to the main account as before.
 - Material pointing at a secondary account: purchase stamps the ledger row with that account; staging for the main account does not pick it up; staging for the secondary account does, and the transfer goes to the secondary account's bank details.
 - Cart with one main-account material and one secondary-account material is refused with the "pay separately" message.

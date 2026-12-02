@@ -138,7 +138,7 @@ $charge = $charges_result['charge'] ?? 0;
 $total_amount = $charges_result['total_amount'] ?? ($subtotal + $charge);
 $wallet = nivasityGetUserWallet($conn, (int)$user_id);
 $wallet_balance = (int)($wallet['balance'] ?? 0);
-$wallet_fee = nivasityGetWalletHandlingFeeBreakdown($conn, $subtotal, $charge);
+$wallet_fee = nivasityGetWalletHandlingFeeBreakdown($conn, $subtotal, $charge, (int)$school_id);
 $wallet_charge = (int)($wallet_fee['charge'] ?? 0);
 $wallet_total_amount = (int)($wallet_fee['total_amount'] ?? $subtotal);
 
