@@ -47,6 +47,26 @@ CREATE TABLE `admins` (
 -- --------------------------------------------------------
 
 --
+-- Table structure for table `admin_grant_scopes`
+--
+
+CREATE TABLE `admin_grant_scopes` (
+  `id` int(11) NOT NULL AUTO_INCREMENT,
+  `admin_id` int(11) NOT NULL,
+  `school_id` int(11) NOT NULL,
+  `faculty_id` int(11) DEFAULT NULL,
+  `dept_id` int(11) DEFAULT NULL,
+  `manual_id` int(11) DEFAULT NULL,
+  `created_by` int(11) DEFAULT NULL,
+  `created_at` datetime NOT NULL DEFAULT current_timestamp(),
+  PRIMARY KEY (`id`),
+  KEY `idx_ags_admin` (`admin_id`),
+  KEY `idx_ags_school` (`school_id`, `faculty_id`, `dept_id`, `manual_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+
+-- --------------------------------------------------------
+
+--
 -- Table structure for table `admin_keys`
 --
 
@@ -389,6 +409,7 @@ CREATE TABLE `manuals` (
   `admin_id` int(11) DEFAULT NULL,
   `currency` varchar(30) NOT NULL DEFAULT 'NGN',
   `school_id` int(11) NOT NULL DEFAULT 1,
+  `settlement_account_id` int(11) DEFAULT NULL,
   `status` varchar(20) NOT NULL DEFAULT 'open',
   `created_at` datetime NOT NULL DEFAULT current_timestamp()
 ) ENGINE=MyISAM DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
@@ -833,6 +854,7 @@ CREATE TABLE `school_internal_wallets` (
 CREATE TABLE `school_payable_ledger` (
   `id` int(11) NOT NULL,
   `school_id` int(11) NOT NULL,
+  `settlement_account_id` int(11) DEFAULT NULL,
   `source_ref_id` varchar(100) NOT NULL,
   `payer_user_id` int(11) NOT NULL,
   `source_medium` varchar(50) NOT NULL,
@@ -869,6 +891,7 @@ CREATE TABLE `settlement_accounts` (
   `subaccount_code` varchar(100) NOT NULL,
   `gateway` varchar(20) DEFAULT NULL,
   `type` varchar(20) NOT NULL DEFAULT 'user',
+  `label` varchar(120) DEFAULT NULL,
   `currency` varchar(20) NOT NULL DEFAULT 'NGN',
   `status` varchar(15) NOT NULL DEFAULT 'active',
   `created_at` datetime NOT NULL DEFAULT current_timestamp()
@@ -883,6 +906,7 @@ CREATE TABLE `settlement_accounts` (
 CREATE TABLE `settlement_batches` (
   `id` int(11) NOT NULL,
   `school_id` int(11) NOT NULL,
+  `settlement_account_id` int(11) DEFAULT NULL,
   `scheduled_for` date NOT NULL,
   `batch_reference` varchar(100) DEFAULT NULL,
   `status` enum('pending','processing','completed','failed') NOT NULL DEFAULT 'pending',

@@ -5,6 +5,7 @@ require_once 'payment_freeze.php';
 require_once 'functions.php';
 require_once 'refund_engine.php';
 require_once 'material_semester.php';
+require_once 'settlement_destination.php';
 
 header('Content-Type: application/json');
 
@@ -60,6 +61,19 @@ if (!$result || mysqli_num_rows($result) === 0) {
 }
 $user_row = mysqli_fetch_assoc($result);
 $school_id = isset($user_row['school']) ? (int)$user_row['school'] : 0;
+
+// One checkout can only pay out to one account.
+$manual_item_ids = [];
+foreach ($items as $item) {
+    if (isset($item['type']) && $item['type'] === 'manual') {
+        $manual_item_ids[] = (int)($item['item_id'] ?? 0);
+    }
+}
+$settlement_conflict = nivasitySettlementConflictMessage($conn, $manual_item_ids);
+if ($settlement_conflict !== null) {
+    echo json_encode(['success' => false, 'message' => $settlement_conflict]);
+    exit;
+}
 
 // Prepare the query to insert data into the cart table
 $query = "INSERT INTO cart (ref_id, user_id, item_id, type, status, gateway, payment_channel) VALUES ";

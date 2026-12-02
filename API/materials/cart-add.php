@@ -4,6 +4,7 @@ require_once __DIR__ . '/../config.php';
 require_once __DIR__ . '/../auth.php';
 require_once __DIR__ . '/../../model/material_copy_status.php';
 require_once __DIR__ . '/../../model/material_semester.php';
+require_once __DIR__ . '/../../model/settlement_destination.php';
 
 // Only accept POST requests
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
@@ -67,6 +68,12 @@ if (!isset($_SESSION[$cart_key])) {
 // Check if already in cart
 if (in_array($material_id, $_SESSION[$cart_key])) {
     sendApiError('Material is already in your cart', 400);
+}
+
+// One checkout can only pay out to one account (see model/settlement_destination.php).
+$conflict = nivasitySettlementConflictMessage($conn, array_merge($_SESSION[$cart_key], [$material_id]));
+if ($conflict !== null) {
+    sendApiError($conflict, 409);
 }
 
 // Add to cart

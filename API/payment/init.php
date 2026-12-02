@@ -8,6 +8,7 @@ require_once __DIR__ . '/../../model/refund_engine.php';
 require_once __DIR__ . '/../../model/payment_freeze.php';
 require_once __DIR__ . '/../../model/internal_wallet_service.php';
 require_once __DIR__ . '/../../model/material_semester.php';
+require_once __DIR__ . '/../../model/settlement_destination.php';
 require_once __DIR__ . '/../../config/fw.php';
 
 // Only accept POST requests
@@ -83,6 +84,10 @@ if (!empty($cart)) {
         sendApiError('One or more materials in your cart are no longer on sale. Remove them from your cart and try again.', 400);
     }
     $cart = $cart_ids;
+    $settlement_conflict = nivasitySettlementConflictMessage($conn, $cart_ids);
+    if ($settlement_conflict !== null) {
+        sendApiError($settlement_conflict, 409);
+    }
 
     while ($manual = mysqli_fetch_assoc($manuals_query)) {
         $price = (float)$manual['price'];
