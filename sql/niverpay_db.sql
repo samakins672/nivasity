@@ -893,6 +893,8 @@ CREATE TABLE `settlement_accounts` (
   `type` varchar(20) NOT NULL DEFAULT 'user',
   `label` varchar(120) DEFAULT NULL,
   `notify_emails` text DEFAULT NULL,
+  `payout_mode` varchar(10) NOT NULL DEFAULT 'auto',
+  `withdrawal_approvals_required` tinyint(3) NOT NULL DEFAULT 1,
   `currency` varchar(20) NOT NULL DEFAULT 'NGN',
   `status` varchar(15) NOT NULL DEFAULT 'active',
   `created_at` datetime NOT NULL DEFAULT current_timestamp()
