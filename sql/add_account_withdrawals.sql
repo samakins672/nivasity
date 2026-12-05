@@ -51,6 +51,19 @@ CREATE TABLE IF NOT EXISTS `withdrawal_approvals` (
   UNIQUE KEY `uniq_wa_request_admin` (`request_id`, `admin_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
+-- Who may withdraw from a held account: only the admins listed here. can_approve marks
+-- the ones whose approval counts; a request needs every approver except the requester.
+CREATE TABLE IF NOT EXISTS `withdrawal_account_admins` (
+  `id` int(11) NOT NULL AUTO_INCREMENT,
+  `settlement_account_id` int(11) NOT NULL,
+  `admin_id` int(11) NOT NULL,
+  `can_approve` tinyint(1) NOT NULL DEFAULT 0,
+  `created_by` int(11) DEFAULT NULL,
+  `created_at` datetime NOT NULL DEFAULT current_timestamp(),
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uniq_waa_account_admin` (`settlement_account_id`, `admin_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+
 -- Permissions. The school (role 5) requests and approves; staff only watch.
 INSERT IGNORE INTO `permissions` (`perm_key`, `label`, `group_name`, `description`, `is_dangerous`, `sort_order`) VALUES
   ('withdrawals.read',    'View withdrawals',    'Finance', 'See held balances and withdrawal requests.', 0, 150),
