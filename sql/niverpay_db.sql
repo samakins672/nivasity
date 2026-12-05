@@ -892,6 +892,7 @@ CREATE TABLE `settlement_accounts` (
   `gateway` varchar(20) DEFAULT NULL,
   `type` varchar(20) NOT NULL DEFAULT 'user',
   `label` varchar(120) DEFAULT NULL,
+  `notify_emails` text DEFAULT NULL,
   `currency` varchar(20) NOT NULL DEFAULT 'NGN',
   `status` varchar(15) NOT NULL DEFAULT 'active',
   `created_at` datetime NOT NULL DEFAULT current_timestamp()
